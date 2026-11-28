@@ -1,6 +1,8 @@
-package Bank;
+package src.bank;
 
-import Bank.Handlers.InsufficientFundsException;
+import src.bank.handlers.IncorrectDepositAmount;
+import src.bank.handlers.IncorrectWithdrawAmount;
+import src.bank.handlers.InsufficientFundsException;
 
 public class Account {
   private static int id_counter = 0;
@@ -9,21 +11,23 @@ public class Account {
   private long balance;
 
   public Account(String owner, long balance) {
-    this.id = Account.id_counter + 1;
+    this.id = Account.id_counter;
     Account.id_counter++;
     this.owner = owner;
     this.balance = balance;
   }
 
-  public void deposit(long amount) {
+  public synchronized void deposit(long amount) throws IncorrectDepositAmount {
     if (amount > 0) {
       this.balance += amount;
     } else {
-
+      throw new IncorrectDepositAmount("the deposit amount cannot be negative");
     }
   }
 
-  public void withdraw(long amount) throws InsufficientFundsException {
+  public synchronized void withdraw(long amount) throws InsufficientFundsException, IncorrectWithdrawAmount {
+    if (amount < 0)
+      throw new IncorrectWithdrawAmount("withdraw amount cannot be less than zero\n");
     if (amount < this.getBalance()) {
       this.balance -= amount;
     } else {
@@ -31,7 +35,7 @@ public class Account {
     }
   }
 
-  public long getBalance() {
+  public synchronized long getBalance() {
     return this.balance;
   }
 

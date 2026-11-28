@@ -1,4 +1,4 @@
-package Bank.Handlers;
+package src.bank.handlers;
 
 /**
  * InsufficientFundsException
