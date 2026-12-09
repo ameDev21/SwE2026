@@ -266,8 +266,15 @@ After how long did it freeze? …
 
 `jstack` output (relevant part only):
 ```
-Found one Java-level deadlock:
-...
+Found one Java-level deadlock: 
+=============================
+"0":
+  waiting to lock monitor 0x00007f4af0002420 (object 0x000000008ef1a398, a src.bank.Account),
+  which is held by "1"
+
+"1":
+  waiting to lock monitor 0x00007f4afc000e40 (object 0x000000008ef1a308, a src.bank.Account),
+  which is held by "0"
 ```
 
 ### Why
@@ -278,7 +285,42 @@ thread-Y  holds B, waits for A
 ```
 
 ### Fix
-…
+
+```
+
+  public void transfer(int fromId, int toId, long amount) {
+    Account from = null;
+    Account to = null;
+
+    for (Account account : Bank.accounts) {
+      if (account.getId() == fromId) {
+        from = account;
+      }
+      if (account.getId() == toId) {
+        to = account;
+      }
+    }
+    if (from == null || to == null) {
+      throw new InvalidTransferIdException("the account ids provided cannot be found");
+    }
+
+    if (from.getId() < to.getId()) {
+      synchronized (from) {
+        synchronized (to) {
+          from.withdraw(amount);
+          to.deposit(amount);
+        }
+      }
+    } else {
+      synchronized (to) {
+        synchronized (from) {
+          from.withdraw(amount);
+          to.deposit(amount);
+        }
+      }
+    }
+  }
+```
 
 ### Auditor results
 | Version | Transfers | Invariant ever broken? | Unsafe-total mismatches |
@@ -287,46 +329,49 @@ thread-Y  holds B, waits for A
 | lock ordering + unlocked audit | | | |
 
 ### Questions
-**Q1. The 4 conditions for deadlock, and which one lock ordering breaks:**
-1. …
-2. …
-3. …
-4. …
 
-**Q2. Why does an unlocked audit see a wrong total even though no money is lost?**
-…
+**Q1. Why does an unlocked audit see a wrong total even though no money is lost?**
+Because it computes the total in bank meanwhile there could be a transfer going on which has 
+been completed only in part 
 
-**Q3. How can the auditor lock all accounts without causing a deadlock?**
-…
+**Q2. How can the auditor lock all accounts without causing a deadlock?**
+One approch could be to lock the accounts from the smaller id to the greater 
+creating the same *global order* of locking, in this way we create 
+some kind of mechanism for handling lock ordering (like the one that we 
+implemented in the modification of the transfer method) 
 
 ---
 
 ## Step 6 — `wait()` / `notifyAll()`
-
-### Expected
-…
-
-### Observed
-Short sample of the log (who waits, who is woken up):
-```
-...
-```
+We've run into an important conceptual error, when we were 
+calling the wait() and the notifyAll() methods sometimes 
+an illegalMonitorOperation (*not owner*) exception would be thrown, 
+this was the case because we're trying to make an operation 
+onto the monitor of the account's instance in cases 
+where we did not hold the monitor of the above said object, 
+in order to avoid this we synchronized all the methods that 
+had to make some kind of operation on an object monitor, so that 
+in order to get to that line they will have (by construction)
+the object lock.
 
 ### Experiments
 | Change | What happened | Why |
 |--------|---------------|-----|
-| `while` → `if` | | |
-| `notifyAll()` → `notify()` | | |
+| `while` → `if`| some withdraws were making the total balance negative| because the check that blocks the withdraw is made just one time, then the thread is woken up (and exits the blocking) whenever a deposit is made|
+| `notifyAll()` → `notify()` | noting immediately notable, but this could cause a complete unparellization of the program| cause it could be woken up always the same thread, leaving the others always in the waiting lists, until he finishes all his operation|
 
 ### Questions
 **Q1. Why must `wait()` be called while holding the monitor? What happens if not?**
-…
+Reasons explained above 
 
 **Q2. What happens to the monitor while a thread is waiting?**
-…
+It is released, and the thread goes into WAITING state
 
 **Q3. What is a spurious wake-up, and how does `while` protect against it?**
-…
+The thread wakes (contines execution) meanwhile the original condition that 
+caused the blocking is still false, while protects against it because once 
+the thread is woken up it recheks the condition, and if is still false the 
+tread is putted into the WAITING state once again.
 
 ---
 
@@ -338,38 +383,23 @@ Short sample of the log (who waits, who is woken up):
 ### Observed
 | Version | Did every customer stop? | Notes |
 |---------|--------------------------|-------|
-| unsynchronized flag | | |
-| synchronized `isOpen()` / `close()` | | |
-| + `interrupt()` for blocked customers | | |
+| unsynchronized flag | no | it could happen that the employer finishes, but the spender(s) threads remain into the waiting list for the account monitor, but there is nobody who can wake'em | 
+| synchronized `isOpen()` / `close()` | no | the problem is not solved, actually it simply makes the bank update safer|
+| + `interrupt()` for blocked customers | yes | once the employer joins I handle the remaining threads that are waiting (the lonely spenders) and i interrupt them, of course once i do that i have to handle the 
+InterruptedException in the customer run() method|
 
 ### Why
 …
 
 ### Questions
 **Q1. Why can a thread read a stale value when nobody writes concurrently?**
-…
-
+yes, for example if the method closed is called at the same time that the 
+thread does the reading of the bank state, it happens that he gets that 
+the bank is still open, even after have passed 2 seconds, or something more 
+ 
 **Q2. Why is catching `InterruptedException` and doing nothing a bad idea?**
-…
-
----
-
-## Summary
-
-### What I learned
-- …
-- …
-
-### Bugs I met and how I recognised them
-| Bug | Symptom | How I diagnosed it | Fix |
-|-----|---------|--------------------|-----|
-| Race condition | | | |
-| Deadlock | | | |
-| Visibility | | | |
-| Lost wake-up | | | |
-
-### Open doubts / questions for the professor
-- …
+Because i caused the interrupt exception in the Main when I interrupt the 
+waiting threads.
 
 ---
 

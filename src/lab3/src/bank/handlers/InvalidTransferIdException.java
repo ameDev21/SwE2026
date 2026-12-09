@@ -1,4 +1,4 @@
-package src.bank.handlers;
+package bank.handlers;
 
 /**
  * InsufficientFundsException

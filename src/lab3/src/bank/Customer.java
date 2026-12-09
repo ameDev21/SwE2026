@@ -1,6 +1,10 @@
-package src.bank;
+package bank;
 
 import java.util.Random;
+
+import bank.handlers.IncorrectDepositAmount;
+import bank.handlers.IncorrectWithdrawAmount;
+import bank.handlers.InsufficientFundsException;
 
 public class Customer implements Runnable {
   private Account account;
@@ -11,33 +15,44 @@ public class Customer implements Runnable {
     this.number_operations = number_operations;
   }
 
+  public Account getAccount() {
+    return account;
+  }
+
+  public int getNumber_operations() {
+    return number_operations;
+  }
+
   @Override
   public void run() {
-    int ab = (account.getId() == 0) ? 0 : 1;
-    for (int i = 0; i < Integer.MAX_VALUE; i++) {
-      try {
-        Bank.transfer(ab, (ab == 1) ? 0 : 1, 1);
-      } catch (Exception e) {
-        continue;
+    Random amount;
+    long value;
+    while (this.getAccount().getBank().isOpen()) {
+      amount = new Random();
+      value = amount.nextLong() % 1000;
+      value = (value < 0) ? -1 * value : value;
+      if (Thread.currentThread().getName().equals("Employer")) {
+        try {
+          // **old time-deposit structure**
+          // Thread.sleep(200);
+          this.account.deposit(value);
+        } catch (InsufficientFundsException | IncorrectWithdrawAmount | InterruptedException e) {
+          // TODO Auto-generated catch block
+          e.printStackTrace();
+        }
+      } else {
+        try {
+          this.account.withdraw(value);
+        } catch (IncorrectDepositAmount | InterruptedException e) {
+          // TODO Auto-generated catch block
+          System.out.println("the waiting thread: " + Thread.currentThread().getName() + " has been terminated");
+        }
       }
+      // System.out.println("deposit/withdraw of " + value + " from : " +
+      // Thread.currentThread().getName());
     }
-
-    // Random amount;
-    // int value;
-    // for (int i = 0; i < this.number_operations; i++) {
-    /*
-     * amount = new Random();
-     * value = amount.nextInt();
-     * if (value < 0) {
-     * value *= -1;
-     * }
-     */
-    // if ((Thread.currentThread().getName().hashCode() - 24) % 2 == 0) {
-    // this.account.deposit(1);
-    // } else {
-    // this.account.withdraw(1);
-    // }
-    // System.out.println("deposit of " + value + " from : " +
-    // Thread.currentThread().getName());
+    if (Thread.currentThread().getName().equals("Employer")) {
+      System.out.println("employer has ended the deposits; bank: " + this.getAccount().getBank().isOpen());
+    }
   }
 }
